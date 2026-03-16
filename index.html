@@ -10,26 +10,81 @@
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+
         body {
             font-family: 'Inter', sans-serif;
-            background-color: #020617;
+            background-color: #d97706;
+            overflow-x: auto;
         }
-        ::-webkit-scrollbar { display: none; }
+
+        .court-bg {
+            background-color: #fbbf24;
+            background-image:
+                linear-gradient(rgba(251, 191, 36, 0.94), rgba(217, 119, 6, 0.94)),
+                url('https://www.transparenttextures.com/patterns/wood-pattern.png');
+            min-height: 100vh;
+            position: relative;
+        }
+
+        .court-markings {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0.25;
+        }
+
         .bracket-container {
             display: flex;
-            gap: 2rem;
-            padding: 2rem;
+            padding: 2rem 2rem 10rem 2rem;
             min-width: max-content;
+            position: relative;
+            z-index: 10;
+        }
+
+        .match-card {
+            position: relative;
+            z-index: 20;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(8px);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+            border: 2px solid rgba(255,255,255,0.5);
+            width: 240px;
+        }
+
+        /* Connecting Lines */
+        .branch-svg {
+            position: absolute;
+            top: 50%;
+            left: 100%;
+            width: 80px;
+            pointer-events: none;
+            z-index: 5;
+            overflow: visible;
+        }
+
+        ::-webkit-scrollbar { height: 12px; }
+        ::-webkit-scrollbar-track { background: #92400e; }
+        ::-webkit-scrollbar-thumb { background: #f59e0b; border-radius: 6px; border: 3px solid #92400e; }
+
+        .team-row-btn {
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+        }
+
+        .team-row-btn:last-child {
+            border-bottom: none;
         }
     </style>
 </head>
-<body class="bg-slate-950">
+<body>
     <div id="root"></div>
 
     <script type="text/babel">
-        const { useState, useEffect, useCallback } = React;
+        const { useState } = React;
 
-        // --- Inline SVG Icons ---
         const TrophyIcon = () => (
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
         );
@@ -38,173 +93,66 @@
             <svg className={className} xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M4.9 19.1C7.1 16.9 10.4 15.6 14 15.6s6.9 1.3 9.1 3.5"/><path d="M4.9 4.9C7.1 7.1 10.4 8.4 14 8.4s6.9-1.3 9.1-3.5"/><path d="M15.6 4.9c2.2 2.2 3.5 5.5 3.5 9.1s-1.3 6.9-3.5 9.1"/><path d="M8.4 4.9c-2.2 2.2-3.5 5.5-3.5 9.1s1.3 6.9 3.5 9.1"/></svg>
         );
 
-        const LockIcon = () => (
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-        );
-
-        const CheckIcon = () => (
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-        );
-
-        const SpinnerIcon = ({ className }) => (
-            <svg className={className} xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
-        );
-
-        // --- Team & Bracket Data ---
-        const REGIONS = ['East', 'South', 'West', 'Midwest'];
+        const REGIONS = ['East', 'West', 'South', 'Midwest'];
         const SEEDS = [1, 16, 8, 9, 5, 12, 4, 13, 6, 11, 3, 14, 7, 10, 2, 15];
+
         const MOCK_TEAMS = {
-            East: ["Duke", "Siena", "Ohio St", "TCU", "St Johns", "Northern Iowa", "Kansas", "Cal Baptist", "Louisville", "South Florida", "Michigan St", "North Dakota St", "UCLA", "UCF", "UConn", "Furman"],
-            South: ["Florida", "Lehigh", "Clemson", "Iowa", "Vanderbilt", "McNeese", "Nebraska", "Troy", "North Carolina", "VCU", "Illinois", "Penn", "Saint Marys", "Texas A&M", "Houston", "Idaho"],
-            West: ["Arizona", "Long Island", "Villanova", "Utah St", "Wisconsin", "High Point", "Arkansas", "Hawaii", "BYU", "Miami (OH)", "Gonzaga", "Kennesaw St", "Miami (FL)", "Missouri", "Purdue", "Queens (NC)"],
-            Midwest: ["Michigan", "Howard", "Georgia", "Saint Louis", "Texas Tech", "Akron", "Alabama", "Hofstra", "Tennessee", "SMU", "Virginia", "Wright St", "Kentucky", "Santa Clara", "Iowa St", "Tennessee St"]
+            East: ["Duke", "Siena", "Ohio State", "TCU", "St. John's", "Northern Iowa", "Kansas", "Cal Baptist", "Louisville", "South Florida", "Michigan State", "North Dakota St", "UCLA", "UCF", "UConn", "Furman"],
+            West: ["Arizona", "LIU", "Villanova", "Utah State", "Wisconsin", "High Point", "Arkansas", "Hawaii", "BYU", "Texas/NC St", "Gonzaga", "Kennesaw St", "Miami (FL)", "Missouri", "Purdue", "Queens"],
+            South: ["Florida", "PV A&M/Lehigh", "Clemson", "Iowa", "Vanderbilt", "McNeese", "Nebraska", "Troy", "North Carolina", "VCU", "Illinois", "Penn", "Saint Mary's", "Texas A&M", "Houston", "Idaho"],
+            Midwest: ["Michigan", "UMBC/Howard", "Georgia", "Saint Louis", "Texas Tech", "Akron", "Alabama", "Hofstra", "Tennessee", "Miami (OH)/SMU", "Virginia", "Wright State", "Kentucky", "Santa Clara", "Iowa State", "Tennessee St"]
         };
 
         const ROUND_DETAILS = [
-            { name: "Round of 64", points: 1, matches: 32 },
-            { name: "Round of 32", points: 2, matches: 16 },
-            { name: "Sweet 16", points: 4, matches: 8 },
-            { name: "Elite Eight", points: 8, matches: 4 },
-            { name: "Final Four", points: 16, matches: 2 },
-            { name: "Championship", points: 32, matches: 1 }
+            { name: "Round of 64", matches: 32, spacing: 90, pts: 1 },
+            { name: "Round of 32", matches: 16, spacing: 180, pts: 2 },
+            { name: "Sweet 16", matches: 8, spacing: 360, pts: 4 },
+            { name: "Elite Eight", matches: 4, spacing: 720, pts: 8 },
+            { name: "Final Four", matches: 2, spacing: 1440, pts: 16 },
+            { name: "Championship", matches: 1, spacing: 2880, pts: 32 }
         ];
 
-        // --- API helpers ---
-        const api = {
-            async submitEntry(name, picks) {
-                const res = await fetch('/.netlify/functions/entries', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, picks })
-                });
-                if (!res.ok) {
-                    const err = await res.json().catch(() => ({ error: 'Unknown error' }));
-                    throw new Error(err.error || 'Failed to submit');
-                }
-                return res.json();
-            },
-            async getEntries() {
-                const res = await fetch('/.netlify/functions/entries');
-                if (!res.ok) throw new Error('Failed to load entries');
-                return res.json();
-            },
-            async pushResults(picks) {
-                const res = await fetch('/.netlify/functions/results', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ picks })
-                });
-                if (!res.ok) {
-                    const err = await res.json().catch(() => ({ error: 'Unknown error' }));
-                    throw new Error(err.error || 'Failed to push results');
-                }
-                return res.json();
-            },
-            async getResults() {
-                const res = await fetch('/.netlify/functions/results');
-                if (!res.ok && res.status !== 404) throw new Error('Failed to load results');
-                if (res.status === 404) return null;
-                return res.json();
-            }
-        };
-
-        // --- Scoring ---
-        function calculateScore(entryPicks, masterPicks) {
-            let score = 0;
-            for (const [key, team] of Object.entries(entryPicks)) {
-                if (masterPicks[key] === team) {
-                    const roundIdx = parseInt(key.split('-')[0]);
-                    score += ROUND_DETAILS[roundIdx].points;
-                }
-            }
-            return score;
-        }
-
-        const TeamRow = ({ team, onPick, isSelected }) => {
-            return (
-                <button
-                    onClick={() => team.name !== "TBD" && onPick(team.name)}
-                    className={`p-2 w-full text-left text-xs border-b border-white/5 last:border-0 flex items-center justify-between transition-all ${
-                        isSelected ? 'bg-orange-600 text-white font-bold' : 'bg-slate-900/40 hover:bg-slate-800 text-slate-200'
-                    }`}
-                >
-                    <div className="flex items-center gap-2 truncate">
-                        <span className="text-[10px] w-4 font-mono text-slate-500">{team.seed !== "?" ? team.seed : ""}</span>
-                        <span className="truncate uppercase font-black">{team.name}</span>
-                    </div>
-                    {isSelected && <BasketballIcon className="animate-bounce" />}
-                </button>
-            );
-        };
-
-        const Toast = ({ message, type, onClose }) => {
-            useEffect(() => {
-                const t = setTimeout(onClose, 3000);
-                return () => clearTimeout(t);
-            }, [onClose]);
-
-            return (
-                <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] px-6 py-3 rounded-xl font-bold text-sm shadow-2xl flex items-center gap-2 ${
-                    type === 'success' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'
-                }`}>
-                    {type === 'success' && <CheckIcon />}
-                    {message}
+        const TeamRow = ({ team, onPick, isSelected, isOpponentSelected, points }) => (
+            <button
+                onClick={() => team.name !== "TBD" && onPick(team.name)}
+                className={`p-3 w-full text-left text-xs team-row-btn flex items-center justify-between transition-all relative group ${
+                    isSelected ? 'bg-blue-700 text-white font-bold' : 'bg-white hover:bg-slate-50 text-slate-800'
+                } ${isOpponentSelected ? 'opacity-40 grayscale-[0.5]' : ''}`}
+            >
+                <div className="flex items-center gap-2 truncate">
+                    <span className={`text-[10px] w-5 font-black ${isSelected ? 'text-blue-200' : 'text-orange-600'}`}>
+                        {team.seed !== "?" ? team.seed : ""}
+                    </span>
+                    <span className="truncate uppercase font-black tracking-tight">{team.name}</span>
                 </div>
-            );
-        };
+                <div className="flex items-center gap-2">
+                    {isSelected && (
+                        <>
+                           <span className="text-[9px] bg-blue-900 px-1.5 py-0.5 rounded text-white tabular-nums">+{points}</span>
+                           <BasketballIcon className="text-white fill-current" />
+                        </>
+                    )}
+                </div>
+            </button>
+        );
 
         const App = () => {
             const [activeTab, setActiveTab] = useState('entry');
-            const [entries, setEntries] = useState([]);
             const [bracketPicks, setBracketPicks] = useState({});
-            const [masterResults, setMasterResults] = useState(null);
             const [userName, setUserName] = useState('');
-            const [isAdmin, setIsAdmin] = useState(false);
-            const [secretClick, setSecretClick] = useState(0);
-            const [toast, setToast] = useState(null);
-            const [submitting, setSubmitting] = useState(false);
-            const [pushing, setPushing] = useState(false);
-            const [loadingEntries, setLoadingEntries] = useState(false);
-
-            // Load entries and results on mount
-            useEffect(() => {
-                api.getResults().then(data => {
-                    if (data && data.picks) setMasterResults(data.picks);
-                }).catch(() => {});
-            }, []);
-
-            useEffect(() => {
-                if (activeTab === 'leaderboard') {
-                    setLoadingEntries(true);
-                    Promise.all([api.getEntries(), api.getResults()])
-                        .then(([entriesData, resultsData]) => {
-                            setEntries(entriesData || []);
-                            if (resultsData && resultsData.picks) setMasterResults(resultsData.picks);
-                        })
-                        .catch(() => {})
-                        .finally(() => setLoadingEntries(false));
-                }
-            }, [activeTab]);
-
-            const handleSecretClick = () => {
-                const next = secretClick + 1;
-                setSecretClick(next);
-                if (next >= 5) setIsAdmin(true);
-            };
 
             const makePick = (roundIdx, matchIdx, team) => {
                 const pickKey = `${roundIdx}-${matchIdx}`;
                 const newPicks = { ...bracketPicks, [pickKey]: team };
 
-                // Clear subsequent rounds for this path
                 let r = roundIdx + 1;
                 let m = Math.floor(matchIdx / 2);
+
                 while (r < ROUND_DETAILS.length) {
                     delete newPicks[`${r}-${m}`];
                     m = Math.floor(m / 2);
                     r++;
                 }
-
                 setBracketPicks(newPicks);
             };
 
@@ -215,10 +163,7 @@
                     const localMatchIdx = matchIdx % 8;
                     const t1Idx = localMatchIdx * 2;
                     const t2Idx = localMatchIdx * 2 + 1;
-                    return [
-                        { name: MOCK_TEAMS[region][t1Idx], seed: SEEDS[t1Idx] },
-                        { name: MOCK_TEAMS[region][t2Idx], seed: SEEDS[t2Idx] }
-                    ];
+                    return [{ name: MOCK_TEAMS[region][t1Idx], seed: SEEDS[t1Idx] }, { name: MOCK_TEAMS[region][t2Idx], seed: SEEDS[t2Idx] }];
                 }
                 const prevRound = roundIdx - 1;
                 return [
@@ -227,174 +172,119 @@
                 ];
             };
 
-            const handleSubmitBracket = async () => {
-                if (!userName.trim()) {
-                    setToast({ message: 'Please enter your name', type: 'error' });
-                    return;
-                }
-                const totalPicks = Object.keys(bracketPicks).length;
-                if (totalPicks < 63) {
-                    setToast({ message: `Fill out your full bracket (${totalPicks}/63 picks made)`, type: 'error' });
-                    return;
-                }
-                setSubmitting(true);
-                try {
-                    await api.submitEntry(userName.trim(), bracketPicks);
-                    setToast({ message: 'Bracket submitted!', type: 'success' });
-                    setUserName('');
-                    setBracketPicks({});
-                } catch (err) {
-                    setToast({ message: err.message, type: 'error' });
-                } finally {
-                    setSubmitting(false);
-                }
-            };
-
-            const handlePushResults = async () => {
-                setPushing(true);
-                try {
-                    await api.pushResults(bracketPicks);
-                    setMasterResults(bracketPicks);
-                    setToast({ message: 'Official results published!', type: 'success' });
-                } catch (err) {
-                    setToast({ message: err.message, type: 'error' });
-                } finally {
-                    setPushing(false);
-                }
-            };
-
-            const leaderboard = entries.map(entry => ({
-                ...entry,
-                score: masterResults ? calculateScore(entry.picks, masterResults) : 0
-            })).sort((a, b) => b.score - a.score);
-
             return (
-                <div className="min-h-screen text-slate-100 pb-24 relative bg-slate-950">
-                    <header className="bg-slate-900 border-b border-white/10 p-4 sticky top-0 z-50">
+                <div className="court-bg min-h-screen">
+                    <svg className="court-markings" viewBox="0 0 1000 1000">
+                        <circle cx="500" cy="500" r="150" fill="none" stroke="white" strokeWidth="4" />
+                        <line x1="500" y1="0" x2="500" y2="1000" stroke="white" strokeWidth="4" />
+                    </svg>
+
+                    <header className="bg-orange-900 text-white border-b-4 border-orange-700 p-4 sticky top-0 z-50 shadow-2xl">
                         <div className="max-w-7xl mx-auto flex justify-between items-center">
-                            <div className="flex items-center gap-3 cursor-pointer" onClick={handleSecretClick}>
-                                <div className="text-orange-500"><TrophyIcon /></div>
-                                <h1 className="font-black italic uppercase tracking-tighter hidden sm:block">March Madness Pool</h1>
+                            <div className="flex items-center gap-3">
+                                <div className="text-orange-400 bg-white rounded-full p-1"><TrophyIcon /></div>
+                                <h1 className="font-black italic uppercase tracking-tighter leading-none text-xl">MARCH MADNESS<br/><span className="text-[10px] tracking-[0.4em] not-italic text-orange-200 uppercase">Official 2026 Tournament</span></h1>
                             </div>
-                            <nav className="flex bg-white/5 rounded-full p-1 border border-white/10">
-                                <button onClick={() => setActiveTab('entry')} className={`px-4 py-1 rounded-full text-[10px] font-black tracking-widest ${activeTab==='entry'?'bg-orange-600 text-white':'text-slate-400'}`}>BRACKET</button>
-                                <button onClick={() => setActiveTab('leaderboard')} className={`px-4 py-1 rounded-full text-[10px] font-black tracking-widest ${activeTab==='leaderboard'?'bg-orange-600 text-white':'text-slate-400'}`}>RANKINGS</button>
-                                {isAdmin && <button onClick={() => setActiveTab('admin')} className={`px-4 py-1 rounded-full text-[10px] font-black tracking-widest ${activeTab==='admin'?'bg-red-600 text-white':'text-slate-400'}`}>ADMIN</button>}
+                            <nav className="flex bg-orange-950/50 rounded-full p-1 border border-white/20">
+                                <button onClick={() => setActiveTab('entry')} className={`px-6 py-2 rounded-full text-[10px] font-black tracking-widest transition-all ${activeTab==='entry'?'bg-white text-orange-900 shadow-md':'text-orange-200'}`}>BRACKET</button>
+                                <button onClick={() => setActiveTab('leaderboard')} className={`px-6 py-2 rounded-full text-[10px] font-black tracking-widest transition-all ${activeTab==='leaderboard'?'bg-white text-orange-900 shadow-md':'text-orange-200'}`}>LEADERBOARD</button>
                             </nav>
                         </div>
                     </header>
 
-                    <main className="mx-auto p-4 lg:p-8">
+                    <main className="relative">
                         {activeTab === 'entry' && (
-                            <div className="space-y-8">
-                                <div className="bg-white/5 p-6 rounded-3xl border border-white/10 flex flex-col md:flex-row gap-4 items-end max-w-2xl mx-auto">
-                                    <div className="flex-1 w-full">
-                                        <label className="text-[10px] font-black uppercase text-orange-500 mb-2 block">Manager Name</label>
-                                        <input className="w-full p-3 bg-slate-950 border border-white/10 rounded-xl outline-none" placeholder="Enter Name" value={userName} onChange={e => setUserName(e.target.value)} />
+                            <div className="p-4">
+                                <div className="max-w-6xl mx-auto mb-8 grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div className="bg-white/95 backdrop-blur-md p-6 rounded-2xl border-2 border-orange-800/20 shadow-xl flex flex-col justify-center">
+                                        <label className="text-[10px] font-black text-orange-800 uppercase mb-1 block px-1">BRACKET MANAGER</label>
+                                        <input className="w-full p-3 bg-white border-2 border-slate-100 rounded-xl outline-none text-sm font-black text-slate-800 focus:border-orange-500 transition-all" placeholder="YOUR NAME..." value={userName} onChange={e => setUserName(e.target.value)} />
                                     </div>
-                                    <button
-                                        onClick={handleSubmitBracket}
-                                        disabled={submitting}
-                                        className="px-8 py-3 bg-orange-600 rounded-xl font-black uppercase text-[10px] tracking-widest hover:bg-orange-500 transition-colors disabled:opacity-50 flex items-center gap-2"
-                                    >
-                                        {submitting && <SpinnerIcon className="animate-spin" />}
-                                        Submit Bracket
-                                    </button>
+                                    <div className="bg-blue-900 text-white p-6 rounded-2xl border-2 border-blue-800 shadow-xl">
+                                        <div className="text-[10px] font-black uppercase text-blue-300 mb-3 tracking-widest">Tournament Scoring</div>
+                                        <div className="grid grid-cols-3 gap-y-3 gap-x-2">
+                                            {ROUND_DETAILS.map(r => (
+                                                <div key={r.name} className="flex items-center gap-2">
+                                                    <span className="text-[9px] font-black opacity-60 uppercase truncate">{r.name.split(' ').pop()}</span>
+                                                    <span className="bg-blue-700 text-[10px] font-black px-2 py-0.5 rounded tabular-nums">{r.pts}PT</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
                                 </div>
 
-                                <div className="overflow-x-auto">
-                                    <div className="bracket-container">
-                                        {ROUND_DETAILS.map((round, rIdx) => (
-                                            <div key={rIdx} className="w-64 flex flex-col gap-4">
-                                                <div className="bg-slate-800 p-3 rounded-xl text-center border border-white/10 relative">
-                                                    <div className="absolute top-0 right-0 bg-orange-600 px-2 py-0.5 rounded-bl-lg text-[8px] font-black">+{round.points} PT</div>
-                                                    <div className="text-[10px] font-black uppercase text-orange-500">{round.name}</div>
-                                                </div>
-                                                <div className="flex flex-col justify-around gap-8 h-full">
-                                                    {Array.from({ length: round.matches }).map((_, mIdx) => {
-                                                        const teams = getMatchTeams(rIdx, mIdx);
-                                                        return (
-                                                            <div key={mIdx} className="bg-slate-900 border border-white/5 rounded-lg overflow-hidden shadow-lg">
+                                <div className="bracket-container">
+                                    {ROUND_DETAILS.map((round, rIdx) => (
+                                        <div key={rIdx} className="flex flex-col mr-20" style={{ justifyContent: 'space-around' }}>
+                                            <div className="mb-8 text-center relative">
+                                                <h3 className="text-xs font-black text-white bg-blue-900 py-2.5 px-4 rounded-lg border-2 border-blue-800 shadow-lg uppercase tracking-widest flex flex-col items-center gap-1">
+                                                    <span>{round.name}</span>
+                                                    <span className="text-[8px] bg-blue-800 px-2 py-0.5 rounded-full border border-blue-700">{round.pts} Point{round.pts > 1 ? 's' : ''}</span>
+                                                </h3>
+                                            </div>
+                                            <div className="flex flex-col h-full" style={{ justifyContent: 'space-around' }}>
+                                                {Array.from({ length: round.matches }).map((_, mIdx) => {
+                                                    const teams = getMatchTeams(rIdx, mIdx);
+                                                    const isRegionHeader = rIdx === 0 && mIdx % 8 === 0;
+                                                    const regionName = REGIONS[Math.floor(mIdx / 8)];
+                                                    const pick = bracketPicks[`${rIdx}-${mIdx}`];
+
+                                                    // Layout math for branches
+                                                    const branchHeight = round.spacing;
+
+                                                    return (
+                                                        <React.Fragment key={mIdx}>
+                                                            {isRegionHeader && (
+                                                                <div className="mb-4 -mt-6 text-center">
+                                                                    <span className="text-[11px] font-black text-white bg-orange-800 px-4 py-1 rounded-full uppercase border-2 border-orange-700 shadow-md tracking-wider">
+                                                                        {regionName} Region
+                                                                    </span>
+                                                                </div>
+                                                            )}
+                                                            <div className="match-card rounded-xl overflow-hidden my-4 hover:scale-105 transition-all duration-300">
                                                                 {teams.map((t, i) => (
                                                                     <TeamRow
                                                                         key={i}
                                                                         team={t}
-                                                                        isSelected={bracketPicks[`${rIdx}-${mIdx}`] === t.name}
+                                                                        isSelected={pick === t.name}
+                                                                        isOpponentSelected={pick && pick !== t.name}
                                                                         onPick={(n) => makePick(rIdx, mIdx, n)}
+                                                                        points={round.pts}
                                                                     />
                                                                 ))}
+
+                                                                {/* Tree Line Connectors (Black) */}
+                                                                {rIdx < ROUND_DETAILS.length - 1 && (
+                                                                    <svg className="branch-svg" style={{ height: branchHeight * 1.5 }}>
+                                                                        <path
+                                                                            d={`M 0 0 L 40 0 L 40 ${mIdx % 2 === 0 ? branchHeight / 2 : -branchHeight / 2} L 80 ${mIdx % 2 === 0 ? branchHeight / 2 : -branchHeight / 2}`}
+                                                                            fill="none"
+                                                                            stroke={pick ? "#000000" : "rgba(0,0,0,0.2)"}
+                                                                            strokeWidth={pick ? "4" : "2"}
+                                                                            strokeLinecap="round"
+                                                                            className="transition-all duration-500"
+                                                                        />
+                                                                    </svg>
+                                                                )}
                                                             </div>
-                                                        )
-                                                    })}
-                                                </div>
+                                                        </React.Fragment>
+                                                    )
+                                                })}
                                             </div>
-                                        ))}
-                                    </div>
+                                        </div>
+                                    ))}
                                 </div>
                             </div>
                         )}
 
                         {activeTab === 'leaderboard' && (
-                            <div className="max-w-2xl mx-auto bg-slate-900 rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
-                                <div className="p-6 border-b border-white/5 bg-slate-800/50">
-                                    <h2 className="text-2xl font-black italic">LEADERBOARD</h2>
-                                </div>
-                                <div className="p-4">
-                                    {loadingEntries ? (
-                                        <div className="p-8 text-center">
-                                            <SpinnerIcon className="animate-spin mx-auto mb-2" />
-                                            <span className="text-slate-500 text-xs font-bold uppercase">Loading standings...</span>
-                                        </div>
-                                    ) : (
-                                        <table className="w-full text-left">
-                                            <thead>
-                                                <tr className="text-[10px] text-slate-400 uppercase font-black border-b border-white/5">
-                                                    <th className="p-4">Rank</th>
-                                                    <th className="p-4">Name</th>
-                                                    <th className="p-4 text-right">Points</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {leaderboard.length > 0 ? leaderboard.map((entry, idx) => (
-                                                    <tr key={entry.id} className="border-b border-white/5 hover:bg-white/5 transition-colors">
-                                                        <td className="p-4 font-black text-slate-500">{idx + 1}</td>
-                                                        <td className="p-4 font-bold text-white">{entry.name}</td>
-                                                        <td className="p-4 text-right font-black text-orange-500 text-xl">{entry.score}</td>
-                                                    </tr>
-                                                )) : (
-                                                    <tr>
-                                                        <td colSpan="3" className="p-8 text-center text-slate-500 text-xs font-bold uppercase">No entries yet — submit your bracket!</td>
-                                                    </tr>
-                                                )}
-                                            </tbody>
-                                        </table>
-                                    )}
-                                </div>
-                            </div>
-                        )}
-
-                        {activeTab === 'admin' && (
-                            <div className="max-w-2xl mx-auto space-y-4">
-                                <div className="bg-red-900/20 border border-red-500/30 p-6 rounded-3xl flex items-center gap-4">
-                                    <div className="text-red-500"><LockIcon /></div>
-                                    <span className="text-sm font-black uppercase tracking-widest text-red-200">Admin Control Panel</span>
-                                </div>
-                                <div className="p-8 bg-slate-900 rounded-3xl border border-white/10 space-y-6">
-                                    <p className="text-xs text-slate-400 text-center leading-relaxed font-medium">To set the official results, go back to the "BRACKET" tab and fill it out as the games happen. Then click the button below to publish those results to everyone.</p>
-                                    <button
-                                        className="w-full p-4 bg-red-600 hover:bg-red-500 rounded-xl text-xs font-black uppercase tracking-[0.2em] transition-all shadow-lg disabled:opacity-50 flex items-center justify-center gap-2"
-                                        onClick={handlePushResults}
-                                        disabled={pushing}
-                                    >
-                                        {pushing && <SpinnerIcon className="animate-spin" />}
-                                        Push Official Results
-                                    </button>
-                                </div>
+                            <div className="max-w-2xl mx-auto mt-20 p-12 bg-white/95 rounded-3xl border-4 border-orange-800/20 text-center shadow-2xl">
+                                <div className="mb-6 text-orange-600 flex justify-center scale-150"><TrophyIcon /></div>
+                                <h2 className="text-2xl font-black uppercase italic tracking-tighter mb-4 text-slate-800">Tournament Standings</h2>
+                                <p className="text-slate-500 font-bold uppercase text-xs tracking-widest leading-relaxed">Leaderboard will update live once the tournament tips off.</p>
                             </div>
                         )}
                     </main>
-
-                    {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
                 </div>
             );
         };
